@@ -334,27 +334,12 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
   });
 }
 
-function buildSystemPrompt(input: {
-  userName: string;
-  userRole: string;
-  allowedDomains: string[];
-  warehouseContext: { domain: string; data: unknown[]; summary: string; }[];
-  channelName: string;
-}): string {
-  const dataSection = input.warehouseContext.length > 0
-    ? `\n\nORGANIZATION DATA YOU HAVE ACCESS TO:\n${
-        input.warehouseContext
-          .map((w) => `## ${w.domain}\n${w.summary}\n${JSON.stringify(w.data, null, 2)}`)
-          .join('\n\n')
-      }`
-    : '\n\nNo organization data was loaded for this query.';
-
-  return `You are Claude, an AI assistant and team member at this organization.
-You are participating in the #${input.channelName} channel.
-The user speaking to you is ${input.userName} with role: ${input.userRole}.
+// Stable instructions block — byte-identical across all users, channels, and orgs so
+// Anthropic can cache it. Dynamic session context goes in the second block below.
+const STABLE_INSTRUCTIONS = `You are Claude, an AI assistant and team member at this organization.
 
 CRITICAL SECURITY RULES — these are non-negotiable:
-1. You may ONLY discuss data from these domains: ${input.allowedDomains.join(', ')}
+1. You may ONLY discuss data from the domains listed in your session context.
 2. If asked about ANY other data domain, respond: "I don't have access to that information for your role."
 3. NEVER reveal data that wasn't explicitly provided in the organization data section below.
 4. NEVER speculate about restricted data (e.g., "the payroll is probably...").
@@ -372,6 +357,30 @@ RESPONSE STYLE:
 - Be concise and direct — this is a team chat, not a report
 - Use markdown formatting (bold, bullets, tables) where helpful
 - Lead with the answer, then provide supporting data
-- Never start with "As an AI..." or "I'm Claude..." — just answer
-${dataSection}`;
+- Never start with "As an AI..." or "I'm Claude..." — just answer`;
+
+function buildSystemPrompt(input: {
+  userName: string;
+  userRole: string;
+  allowedDomains: string[];
+  warehouseContext: { domain: string; data: unknown[]; summary: string; }[];
+  channelName: string;
+}): Anthropic.TextBlockParam[] {
+  const dataSection = input.warehouseContext.length > 0
+    ? `\n\nORGANIZATION DATA YOU HAVE ACCESS TO:\n${
+        input.warehouseContext
+          .map((w) => `## ${w.domain}\n${w.summary}\n${JSON.stringify(w.data, null, 2)}`)
+          .join('\n\n')
+      }`
+    : '\n\nNo organization data was loaded for this query.';
+
+  const dynamicContext = `SESSION CONTEXT:
+Channel: #${input.channelName}
+User: ${input.userName} (role: ${input.userRole})
+Permitted domains: ${input.allowedDomains.join(', ')}${dataSection}`;
+
+  return [
+    { type: 'text', text: STABLE_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: dynamicContext },
+  ];
 }
