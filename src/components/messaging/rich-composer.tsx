@@ -74,6 +74,7 @@ export function RichComposer({
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionStart, setMentionStart] = useState(-1);
+  const [mentionIdx, setMentionIdx] = useState(0);
   const [attachments, setAttachments] = useState<AttachmentPreview[]>([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -114,6 +115,7 @@ export function RichComposer({
     if (atMatch) {
       setMentionQuery(atMatch[1]);
       setMentionStart(before.length - atMatch[0].length);
+      setMentionIdx(0);
       setShowMentions(true);
     } else {
       setShowMentions(false);
@@ -147,7 +149,19 @@ export function RichComposer({
   ];
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && !showMentions) {
+    // With the mention list open, the arrow keys move through it and Enter or Tab picks the person.
+    const shown = showMentions ? mentionCandidates.slice(0, 8) : [];
+    if (shown.length > 0) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setMentionIdx((i) => Math.min(i + 1, shown.length - 1)); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setMentionIdx((i) => Math.max(i - 1, 0)); return; }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        e.preventDefault();
+        insertMention(shown[Math.min(mentionIdx, shown.length - 1)].name);
+        setShowMentions(false);
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
@@ -231,7 +245,7 @@ export function RichComposer({
   }
 
   const mentionCandidates = [
-    { id: 'claude', name: 'Claude', role: 'AI' } as User & { role: string },
+    ...('claude'.startsWith(mentionQuery.toLowerCase()) ? [{ id: 'claude', name: 'Claude', role: 'AI' } as User & { role: string }] : []),
     ...orgUsers.filter((u) => u.name.toLowerCase().includes(mentionQuery.toLowerCase())),
   ];
 
@@ -308,10 +322,10 @@ export function RichComposer({
         {/* Mention dropdown */}
         {showMentions && mentionCandidates.length > 0 && (
           <div className="absolute bottom-full left-3 mb-1 w-56 bg-[var(--panel)] border border-[var(--border)] rounded-xl shadow-lg overflow-hidden z-20">
-            {mentionCandidates.slice(0, 8).map((u) => (
+            {mentionCandidates.slice(0, 8).map((u, i) => (
               <button
                 key={u.id}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--panel-hover)] text-left"
+                className={`w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--panel-hover)] text-left ${i === mentionIdx ? 'bg-[var(--panel-hover)]' : ''}`}
                 onMouseDown={(e) => { e.preventDefault(); insertMention(u.name); }}
               >
                 <span
