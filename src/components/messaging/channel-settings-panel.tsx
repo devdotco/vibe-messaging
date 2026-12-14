@@ -4,6 +4,8 @@ import { X, Plus, Trash2, Link2 } from 'lucide-react';
 import type { Channel, ChannelMember, User, ChannelProjectLink } from '@/lib/db/schema/messaging';
 import { apiFetch, withBase } from '@/lib/base-path';
 
+const PM_URL = process.env.NEXT_PUBLIC_PM_URL ?? 'https://app.erp.io/pm';
+
 interface Props {
   channel: Channel;
   currentUser: User;
@@ -23,6 +25,8 @@ export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated,
   const [members, setMembers] = useState<{ member: ChannelMember; user: User }[]>([]);
   const [projects, setProjects] = useState<ChannelProjectLink[]>([]);
   const [newProjectId, setNewProjectId] = useState('');
+  // Project names from Projects (same origin), so links read as names and are picked from a list.
+  const [pmProjects, setPmProjects] = useState<{ id: string; name: string; color?: string | null }[] | null>(null);
   const [addingMemberId, setAddingMemberId] = useState('');
   const [orgUsers, setOrgUsers] = useState<User[]>([]);
 
@@ -41,6 +45,10 @@ export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated,
       apiFetch(`/api/messaging/channels/${channel.id}/projects`)
         .then((r) => r.json())
         .then(setProjects);
+      fetch(`${PM_URL}/api/pm/projects`, { credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : { projects: [] }))
+        .then((d) => setPmProjects(Array.isArray(d?.projects) ? d.projects : []))
+        .catch(() => setPmProjects([]));
     }
   }, [tab, channel.id]);
 
@@ -249,18 +257,21 @@ export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated,
           {tab === 'projects' && (
             <div className="space-y-4">
               <p className="text-sm text-[var(--text-muted)]">
-                Linked PM projects will receive task event notifications in this channel.
+                Linked projects from Projects send their task updates to this channel.
               </p>
               {isAdmin && (
                 <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="PM project ID or URL…"
+                  <select
+                    aria-label="Project to link"
                     value={newProjectId}
                     onChange={(e) => setNewProjectId(e.target.value)}
                     className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-sm text-[var(--text-primary)] px-3 py-2 outline-none focus:border-[var(--accent)]"
-                    onKeyDown={(e) => e.key === 'Enter' && handleLinkProject()}
-                  />
+                  >
+                    <option value="">{pmProjects === null ? 'Loading projects…' : pmProjects.length ? 'Choose a project…' : 'No projects in Projects yet'}</option>
+                    {(pmProjects ?? []).filter((p) => !projects.some((l) => l.projectId === p.id)).map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
                   <button
                     onClick={handleLinkProject}
                     disabled={!newProjectId.trim()}
@@ -277,7 +288,9 @@ export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated,
                   {projects.map((link) => (
                     <div key={link.id} className="flex items-center gap-3 py-2 px-3 rounded-lg bg-[var(--panel-hover)]">
                       <Link2 className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
-                      <span className="flex-1 text-sm text-[var(--text-primary)] font-mono truncate">{link.projectId}</span>
+                      {(() => { const p = pmProjects?.find((x) => x.id === link.projectId); return p
+                        ? <a href={`${PM_URL}/projects/${p.id}`} className="flex-1 text-sm text-[var(--text-primary)] truncate hover:underline">{p.name}</a>
+                        : <span className="flex-1 text-sm text-[var(--text-muted)] font-mono truncate">{link.projectId}</span>; })()}
                       {isAdmin && (
                         <button
                           onClick={() => handleUnlinkProject(link.projectId)}
