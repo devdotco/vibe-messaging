@@ -266,7 +266,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
         {isAI && !isStreaming && (message.aiTokensUsed ?? 0) > 0 && (
           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
             <span className="text-xs text-[var(--text-muted)] font-mono">
-              {message.aiTokensUsed.toLocaleString()} tokens · {message.aiCostUsd ? formatCost(Number(message.aiCostUsd)) : '$0.00'}
+              {(message.aiTokensUsed ?? 0).toLocaleString()} tokens · {message.aiCostUsd ? formatCost(Number(message.aiCostUsd)) : '$0.00'}
             </span>
           </div>
         )}

@@ -43,6 +43,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
   const [loadingMore, setLoadingMore] = useState(false);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [taskMessageContent, setTaskMessageContent] = useState('');
+  const [taskMessageId, setTaskMessageId] = useState('');
   const [linkedProjects, setLinkedProjects] = useState<{ projectId: string }[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>('messages');
 
@@ -177,6 +178,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
 
   const handleCreateTask = useCallback(async (message: MessageWithReactions) => {
     setTaskMessageContent(message.content);
+    setTaskMessageId(message.id);
     // Fetch linked projects for this channel
     const res = await apiFetch(`/api/messaging/channels/${channel.id}/projects`);
     const links = await res.json();
@@ -283,6 +285,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
       {showCreateTask && (
         <CreateTaskModal
           content={taskMessageContent}
+          messageId={taskMessageId}
           channelId={channel.id}
           linkedProjects={linkedProjects}
           currentUser={currentUser}
@@ -385,38 +388,60 @@ function ThreadPanel({ message, users, channelId, currentUser, onClose, onReact 
 
 /* ─── Create Task Modal ────────────────────────────────────────────────── */
 
-function CreateTaskModal({ content, channelId, linkedProjects, currentUser, onClose }: {
-  content: string; channelId: string; linkedProjects: { projectId: string }[]; currentUser: User; onClose: () => void;
+function CreateTaskModal({ content, messageId, linkedProjects, currentUser, onClose }: {
+  content: string; messageId: string; channelId: string; linkedProjects: { projectId: string }[]; currentUser: User; onClose: () => void;
 }) {
   const [title, setTitle] = useState(content.slice(0, 120));
+  const [projects, setProjects] = useState<{ id: string; name: string }[] | null>(null);
   const [selectedProject, setSelectedProject] = useState(linkedProjects[0]?.projectId ?? '');
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [created, setCreated] = useState<{ url: string } | null>(null);
+
+  // The projects you can add tasks to, from Projects itself (same origin, your
+  // own session). Projects linked to this channel come first. This used to open
+  // /tasks/new in Projects, which only redirected home, so the task was lost.
+  useEffect(() => {
+    fetch(`${PM_URL}/api/pm/projects`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : { projects: [] }))
+      .then((d: { projects?: { id: string; name: string }[] }) => {
+        const all = d.projects ?? [];
+        const linked = new Set(linkedProjects.map((l) => l.projectId));
+        const sorted = [...all.filter((p) => linked.has(p.id)), ...all.filter((p) => !linked.has(p.id))];
+        setProjects(sorted);
+        setSelectedProject((cur) => cur || sorted[0]?.id || '');
+      })
+      .catch(() => setProjects([]));
+  }, [linkedProjects]);
 
   async function handleCreate() {
-    if (!title.trim()) return;
+    if (!title.trim() || !selectedProject) return;
     setSending(true);
+    setError('');
     try {
-      if (selectedProject) {
-        // POST to vibe-pm webhook
-        const body = JSON.stringify({
+      const res = await fetch(`${PM_URL}/api/pm/webhooks/messaging`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           event: 'create_task',
-          payload: {
-            projectId: selectedProject,
-            title: title.trim(),
-            creatorEmail: currentUser.email,
-          },
-        });
-        await fetch(`${PM_URL}/api/pm/webhooks/messaging`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        }).catch(() => {
-          // If PM isn't available, fall back to deep-link
-        });
+          payload: { projectId: selectedProject, title: title.trim(), description: content, creatorEmail: currentUser.email },
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { taskId?: string; error?: string };
+      if (!res.ok || !data.taskId) {
+        setError(data.error ?? 'Projects did not accept the task. Check you can add tasks to that project.');
+        return;
       }
-      // Always open PM with pre-filled title
-      window.open(`${PM_URL}/tasks/new?title=${encodeURIComponent(title)}`, '_blank');
-      onClose();
+      // Link it to the message and tell the channel.
+      await apiFetch(`/api/messaging/messages/${messageId}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: data.taskId, taskTitle: title.trim() }),
+      });
+      setCreated({ url: `${PM_URL}/projects/${selectedProject}/tasks/${data.taskId}` });
+    } catch {
+      setError('Could not reach Projects. Try again in a moment.');
     } finally {
       setSending(false);
     }
@@ -445,36 +470,47 @@ function CreateTaskModal({ content, channelId, linkedProjects, currentUser, onCl
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] text-sm text-[var(--text-primary)] px-3 py-2 outline-none focus:border-[var(--accent)]"
             />
           </div>
-          {linkedProjects.length > 0 ? (
+          {created ? (
+            <p className="text-sm text-[var(--text-primary)] bg-[var(--panel-hover)] rounded-lg px-3 py-2">
+              Task created in Projects, and noted in this channel.{' '}
+              <a href={created.url} className="text-[var(--accent)] hover:underline">Open the task</a>
+            </p>
+          ) : projects === null ? (
+            <p className="text-sm text-[var(--text-muted)]">Loading your projects…</p>
+          ) : projects.length > 0 ? (
             <div>
-              <label className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-1.5">Project</label>
+              <label htmlFor="task-project" className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-1.5">Project</label>
               <select
+                id="task-project"
                 value={selectedProject}
                 onChange={(e) => setSelectedProject(e.target.value)}
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] text-sm text-[var(--text-primary)] px-3 py-2 outline-none"
               >
-                {linkedProjects.map((p) => (
-                  <option key={p.projectId} value={p.projectId}>{p.projectId}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
             </div>
           ) : (
             <p className="text-sm text-[var(--text-muted)] bg-[var(--panel-hover)] rounded-lg px-3 py-2">
-              No projects linked to this channel. Link a project in Channel Settings → Linked Projects to send tasks directly. You&apos;ll be redirected to erp.io PM.
+              You are not on any project in Projects yet. <a href={`${PM_URL}/projects`} className="text-[var(--accent)] hover:underline">Open Projects</a> to start one.
             </p>
           )}
+          {error && <p className="text-sm text-[var(--negative)]">{error}</p>}
         </div>
         <div className="px-6 py-4 border-t border-[var(--border)] flex justify-end gap-3">
           <button onClick={onClose} className="px-4 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-            Cancel
+            {created ? 'Close' : 'Cancel'}
           </button>
-          <button
-            onClick={handleCreate}
-            disabled={!title.trim() || sending}
-            className="px-4 py-2 text-sm bg-[var(--accent)] text-white rounded-lg hover:bg-[var(--accent-hover)] disabled:opacity-50"
-          >
-            {sending ? 'Creating…' : 'Create Task'}
-          </button>
+          {!created && (
+            <button
+              onClick={handleCreate}
+              disabled={!title.trim() || !selectedProject || sending}
+              className="px-4 py-2 text-sm bg-[var(--accent)] text-white rounded-lg hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            >
+              {sending ? 'Creating…' : 'Create Task'}
+            </button>
+          )}
         </div>
       </div>
     </div>
