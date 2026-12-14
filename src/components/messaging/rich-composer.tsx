@@ -20,6 +20,8 @@ interface Props {
   disabled?: boolean;
   channelId?: string;
   typingUsers?: { userId: string; name: string }[];
+  /** Text to start with, e.g. "@Claude " when the Claude app is opened. The caret goes after it. */
+  initialText?: string;
 }
 
 const TOOLBAR_EMOJIS = ['😀','😂','❤️','👍','🎉','🚀','🤔','👀','🔥','✅','⚡','🎯','💡','🙏','🎊','😎'];
@@ -49,11 +51,25 @@ function serializeToMarkdown(el: HTMLElement): string {
 }
 
 export function RichComposer({
-  onSend, placeholder = 'Message…', orgUsers = [], parentMessageId, disabled, channelId, typingUsers = [],
+  onSend, placeholder = 'Message…', orgUsers = [], parentMessageId, disabled, channelId, typingUsers = [], initialText,
 }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isEmpty, setIsEmpty] = useState(true);
+
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el || !initialText) return;
+    el.textContent = initialText;
+    setIsEmpty(false);
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, [initialText]);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');

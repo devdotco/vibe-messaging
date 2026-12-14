@@ -26,6 +26,8 @@ export interface ShellIdentity {
   /** The organisation's name as the shell holds it (`org_name`). */
   orgName?: string;
   shellSessionId?: string;
+  /** The shell role this person carries into Chat (`role` claim), already capped by the shell. */
+  shellRole?: string;
 }
 
 export function shellUrl(): string {
@@ -102,8 +104,8 @@ export async function verifyModuleToken(token: string): Promise<ShellIdentity> {
 }
 
 function toIdentity(payload: JWTPayload): ShellIdentity {
-  const { sub, email, name, org, org_name, sid } = payload as JWTPayload & {
-    email?: unknown; name?: unknown; org?: unknown; org_name?: unknown; sid?: unknown;
+  const { sub, email, name, org, org_name, sid, role } = payload as JWTPayload & {
+    email?: unknown; name?: unknown; org?: unknown; org_name?: unknown; sid?: unknown; role?: unknown;
   };
 
   if (typeof sub !== 'string' || !sub) throw new Error('Module token has no subject');
@@ -116,6 +118,7 @@ function toIdentity(payload: JWTPayload): ShellIdentity {
     shellOrgId: typeof org === 'string' ? org : undefined,
     orgName: typeof org_name === 'string' ? org_name : undefined,
     shellSessionId: typeof sid === 'string' ? sid : undefined,
+    shellRole: typeof role === 'string' ? role : undefined,
   };
 }
 

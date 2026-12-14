@@ -2,9 +2,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { eq } from 'drizzle-orm';
 import { getUserAllowedDomains, queryWarehouseForContext } from '@/lib/airbyte/warehouse';
 import { db } from '@/lib/db';
-import { claudeUsageLog, messages } from '@/lib/db/schema/messaging';
+import { claudeUsageLog, dmMessages, messages } from '@/lib/db/schema/messaging';
 import { pusherServer } from '@/lib/pusher/server';
-import { channelChannel } from '@/lib/pusher/channels';
+import { channelChannel, dmChannel } from '@/lib/pusher/channels';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
@@ -21,6 +21,13 @@ export interface ClaudeContext {
   channelId: string;
   channelName: string;
   parentMessageId?: string;
+  /**
+   * Set when Claude was asked in a direct message. The answer then goes into
+   * dm_messages for that conversation. Without it, the reply was written to the
+   * channel `messages` table with the conversation id as its channel, which the
+   * foreign key refused, so Claude never answered in a DM.
+   */
+  dmConversationId?: string;
   triggeringMessage: string;
   recentMessages: { role: 'user' | 'assistant'; content: string; userName: string }[];
 }
@@ -186,22 +193,40 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
     { role: 'user' as const, content: `[${ctx.userName}]: ${ctx.triggeringMessage}` },
   ];
 
-  const [placeholder] = await db
-    .insert(messages)
-    .values({
-      channelId: ctx.channelId,
-      orgId: ctx.orgId,
-      userId: CLAUDE_BOT_USER_ID,
-      content: '...',
-      isAiResponse: true,
-      aiModel: MODEL,
-      parentMessageId: ctx.parentMessageId ?? null,
-      hasClaudeMention: false,
-      metadata: { streaming: true },
-    })
-    .returning();
+  const isDm = !!ctx.dmConversationId;
+  const [placeholder] = isDm
+    ? await db
+      .insert(dmMessages)
+      .values({
+        conversationId: ctx.dmConversationId!,
+        orgId: ctx.orgId,
+        userId: CLAUDE_BOT_USER_ID,
+        content: '...',
+        isAiResponse: true,
+        parentMessageId: ctx.parentMessageId ?? null,
+      })
+      .returning()
+    : await db
+      .insert(messages)
+      .values({
+        channelId: ctx.channelId,
+        orgId: ctx.orgId,
+        userId: CLAUDE_BOT_USER_ID,
+        content: '...',
+        isAiResponse: true,
+        aiModel: MODEL,
+        parentMessageId: ctx.parentMessageId ?? null,
+        hasClaudeMention: false,
+        metadata: { streaming: true },
+      })
+      .returning();
 
-  const pusherChannel = channelChannel(ctx.orgId, ctx.channelId);
+  const pusherChannel = isDm
+    ? dmChannel(ctx.orgId, ctx.dmConversationId!)
+    : channelChannel(ctx.orgId, ctx.channelId);
+
+  // A DM page learns about the answer the same way it learns about any message.
+  if (isDm) await pusherServer.trigger(pusherChannel, 'dm.new', { message: placeholder });
 
   await pusherServer.trigger(pusherChannel, 'claude.thinking', { messageId: placeholder.id });
 
@@ -306,15 +331,22 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
   // claude-sonnet-4-5: $3/M input, $15/M output
   const costUsd = (inputTokens * 3 + outputTokens * 15) / 1_000_000;
 
-  await db
-    .update(messages)
-    .set({
-      content: fullContent,
-      aiTokensUsed: inputTokens + outputTokens,
-      aiCostUsd: costUsd.toString(),
-      metadata: { streaming: false },
-    })
-    .where(eq(messages.id, placeholder.id));
+  if (isDm) {
+    await db
+      .update(dmMessages)
+      .set({ content: fullContent, aiTokensUsed: inputTokens + outputTokens, aiCostUsd: costUsd.toString() })
+      .where(eq(dmMessages.id, placeholder.id));
+  } else {
+    await db
+      .update(messages)
+      .set({
+        content: fullContent,
+        aiTokensUsed: inputTokens + outputTokens,
+        aiCostUsd: costUsd.toString(),
+        metadata: { streaming: false },
+      })
+      .where(eq(messages.id, placeholder.id));
+  }
 
   await db.insert(claudeUsageLog).values({
     orgId: ctx.orgId,

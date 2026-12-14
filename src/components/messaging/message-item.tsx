@@ -22,6 +22,8 @@ interface Props {
   currentUserId?: string;
   channelId?: string;
   onReact: (messageId: string, emoji: string) => void;
+  /** Removes your reaction. Defaults to the channel-message route; direct messages pass their own. */
+  onUnreact?: (messageId: string, emoji: string) => void;
   onReply: (message: MessageWithReactions) => void;
   onEdit?: (message: MessageWithReactions) => void;
   onDelete?: (messageId: string) => void;
@@ -53,7 +55,7 @@ function renderWithLinks(text: string) {
   );
 }
 
-export function MessageItem({ message, user, currentUserId, channelId, onReact, onReply, onEdit, onDelete, onCreateTask, onPinToggle, onForward, isStreaming, streamContent }: Props) {
+export function MessageItem({ message, user, currentUserId, channelId, onReact, onUnreact, onReply, onEdit, onDelete, onCreateTask, onPinToggle, onForward, isStreaming, streamContent }: Props) {
   const [hovering, setHovering] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
@@ -97,6 +99,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
   }
 
   async function handleRemoveReaction(emoji: string) {
+    if (onUnreact) return onUnreact(message.id, emoji);
     await apiFetch(`/api/messaging/messages/${message.id}/reactions/${encodeURIComponent(emoji)}`, { method: 'DELETE' });
   }
 

@@ -165,6 +165,19 @@ export const messageReactions = pgTable('message_reactions', {
   uniqueIndex('reactions_unique_idx').on(t.messageId, t.userId, t.emoji),
 ]);
 
+// Reactions on direct messages. Kept apart from message_reactions, whose
+// message_id references channel messages only.
+export const dmMessageReactions = pgTable('dm_message_reactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  messageId: uuid('message_id').notNull().references(() => dmMessages.id, { onDelete: 'cascade' }),
+  orgId: text('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  emoji: text('emoji').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => [
+  uniqueIndex('dm_reactions_unique_idx').on(t.messageId, t.userId, t.emoji),
+]);
+
 // ── Attachments ───────────────────────────────────────────────────────────────
 
 export const messageAttachments = pgTable('message_attachments', {

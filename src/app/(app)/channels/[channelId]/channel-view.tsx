@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { ChannelHeader } from '@/components/messaging/channel-header';
 import { MessageList } from '@/components/messaging/message-list';
 import { RichComposer } from '@/components/messaging/rich-composer';
@@ -81,31 +81,8 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
       setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, isPinned: false, pinnedAt: null, pinnedBy: null } : m));
     });
 
-    sub.bind('message.reaction', ({ messageId, emoji, userId, action }: { messageId: string; emoji: string; userId: string; action: 'add' | 'remove' }) => {
-      setMessages((prev) => prev.map((m) => {
-        if (m.id !== messageId) return m;
-        const existing = m.reactions ?? [];
-        if (action === 'add') {
-          const idx = existing.findIndex((r) => r.emoji === emoji);
-          if (idx >= 0) {
-            const updated = [...existing];
-            updated[idx] = { ...updated[idx], count: updated[idx].count + 1, userIds: [...updated[idx].userIds, userId] };
-            return { ...m, reactions: updated };
-          }
-          return { ...m, reactions: [...existing, { emoji, count: 1, userIds: [userId] }] };
-        } else {
-          const idx = existing.findIndex((r) => r.emoji === emoji);
-          if (idx < 0) return m;
-          const updated = [...existing];
-          const r = updated[idx];
-          if (r.count <= 1) {
-            updated.splice(idx, 1);
-          } else {
-            updated[idx] = { ...r, count: r.count - 1, userIds: r.userIds.filter((id) => id !== userId) };
-          }
-          return { ...m, reactions: updated };
-        }
-      }));
+    sub.bind('message.reaction', (evt: ReactionEvent) => {
+      setMessages((prev) => prev.map((m) => applyReaction(m, evt)));
     });
 
     sub.bind('claude.thinking', ({ messageId }: { messageId: string }) => {
@@ -287,6 +264,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
             channelId={channel.id}
             currentUser={currentUser}
             onClose={() => setThreadMessage(null)}
+            onReact={handleReact}
           />
         )}
       </div>
@@ -315,12 +293,42 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
   );
 }
 
+/* ─── Reactions ───────────────────────────────────────────────────────── */
+
+type ReactionEvent = { messageId: string; emoji: string; userId: string; action: 'add' | 'remove' };
+
+/** One reaction event applied to one message: the main list and a thread both use it. */
+function applyReaction(m: MessageWithReactions, { messageId, emoji, userId, action }: ReactionEvent): MessageWithReactions {
+  if (m.id !== messageId) return m;
+  const existing = m.reactions ?? [];
+  const idx = existing.findIndex((r) => r.emoji === emoji);
+  if (action === 'add') {
+    if (idx >= 0) {
+      if (existing[idx].userIds.includes(userId)) return m;
+      const updated = [...existing];
+      updated[idx] = { ...updated[idx], count: updated[idx].count + 1, userIds: [...updated[idx].userIds, userId] };
+      return { ...m, reactions: updated };
+    }
+    return { ...m, reactions: [...existing, { emoji, count: 1, userIds: [userId] }] };
+  }
+  if (idx < 0) return m;
+  const updated = [...existing];
+  const r = updated[idx];
+  if (r.count <= 1) updated.splice(idx, 1);
+  else updated[idx] = { ...r, count: r.count - 1, userIds: r.userIds.filter((id) => id !== userId) };
+  return { ...m, reactions: updated };
+}
+
 /* ─── Thread Panel ────────────────────────────────────────────────────── */
 
-function ThreadPanel({ message, users, channelId, currentUser, onClose }: {
+function ThreadPanel({ message, users, channelId, currentUser, onClose, onReact }: {
   message: MessageWithReactions; users: Record<string, User>; channelId: string; currentUser: User; onClose: () => void;
+  onReact: (messageId: string, emoji: string) => void;
 }) {
   const [replies, setReplies] = useState<MessageWithReactions[]>([]);
+  const [parent, setParent] = useState<MessageWithReactions>(message);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => setParent(message), [message]);
 
   useEffect(() => {
     apiFetch(`/api/messaging/messages/${message.id}/thread`)
@@ -337,7 +345,12 @@ function ThreadPanel({ message, users, channelId, currentUser, onClose }: {
         setReplies((prev) => [...prev, { ...data.message, reactions: data.message.reactions ?? [] }]);
       }
     });
-    return () => { sub.unbind_all(); };
+    const onReaction = (evt: ReactionEvent) => {
+      setReplies((prev) => prev.map((m) => applyReaction(m, evt)));
+      setParent((p) => applyReaction(p, evt));
+    };
+    sub.bind('message.reaction', onReaction);
+    return () => { sub.unbind('message.reaction', onReaction); };
   }, [channelId, message.id, currentUser.orgId]);
 
   async function handleSend(content: string, _parentMessageId?: string, attachments?: AttachmentMeta[]) {
@@ -349,18 +362,20 @@ function ThreadPanel({ message, users, channelId, currentUser, onClose }: {
   }
 
   return (
-    <div style={{ width: 380, borderLeft: '1px solid var(--border)', display: 'flex', flexDirection: 'column', background: 'var(--bg-elevated)' }}>
+    <div ref={panelRef} style={{ width: 380, borderLeft: '1px solid var(--border)', display: 'flex', flexDirection: 'column', background: 'var(--bg-elevated)' }}>
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <span className="font-semibold text-sm">Thread</span>
         <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs">✕</button>
       </div>
       <div className="flex-1 overflow-y-auto p-2">
         <MessageList
-          messages={[message, ...replies]}
+          messages={[parent, ...replies]}
           users={users}
           currentUserId={currentUser.id}
-          onReact={async () => {}}
-          onReply={() => {}}
+          channelId={channelId}
+          onReact={onReact}
+          // Already in the thread: replying means typing in its composer.
+          onReply={() => panelRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()}
         />
       </div>
       <RichComposer onSend={handleSend} placeholder="Reply in thread..." orgUsers={Object.values(users)} parentMessageId={message.id} />

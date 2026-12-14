@@ -12,6 +12,7 @@ interface Props {
   streamingMessageId?: string;
   streamingContent?: string;
   onReact: (messageId: string, emoji: string) => void;
+  onUnreact?: (messageId: string, emoji: string) => void;
   onReply: (message: MessageWithReactions) => void;
   onEdit?: (message: MessageWithReactions) => void;
   onDelete?: (messageId: string) => void;
@@ -23,7 +24,7 @@ interface Props {
   loading?: boolean;
 }
 
-export function MessageList({ messages, users, currentUserId, channelId, streamingMessageId, streamingContent, onReact, onReply, onEdit, onDelete, onCreateTask, onPinToggle, onForward, onLoadMore, hasMore, loading }: Props) {
+export function MessageList({ messages, users, currentUserId, channelId, streamingMessageId, streamingContent, onReact, onUnreact, onReply, onEdit, onDelete, onCreateTask, onPinToggle, onForward, onLoadMore, hasMore, loading }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -80,6 +81,7 @@ export function MessageList({ messages, users, currentUserId, channelId, streami
               currentUserId={currentUserId}
               channelId={channelId}
               onReact={onReact}
+              onUnreact={onUnreact}
               onReply={onReply}
               onEdit={onEdit}
               onDelete={onDelete}

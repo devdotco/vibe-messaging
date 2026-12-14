@@ -6,7 +6,7 @@ import {
   channels, channelMembers, users, dmConversations,
   userPresence, messages, workspaces, notifications,
 } from '@/lib/db/schema/messaging';
-import { eq, and, gt, isNull, sql, desc } from 'drizzle-orm';
+import { eq, and, gt, isNull, sql, desc, inArray } from 'drizzle-orm';
 import { ChatRail, type DmEntry } from '@/components/layout/sidebar';
 import { PresenceUpdater } from '@/components/messaging/presence-updater';
 import { SidebarPresenceSync } from '@/components/messaging/sidebar-presence-sync';
@@ -91,7 +91,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? await db.select({ user: users, presence: userPresence })
         .from(users)
         .leftJoin(userPresence, eq(userPresence.userId, users.id))
-        .where(sql`${users.id} = ANY(${uniqueOtherIds})`)
+        // inArray, not `= ANY(${array})`: drizzle expands a JS array into a
+        // parameter LIST, which Postgres rejects, so every page 500'd once a DM existed.
+        .where(inArray(users.id, uniqueOtherIds))
     : [];
 
   const dmList: DmEntry[] = otherUsers.map(({ user: u, presence }) => ({

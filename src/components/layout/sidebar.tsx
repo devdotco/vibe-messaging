@@ -134,6 +134,18 @@ export function Sidebar({ channels, dms, currentUser, workspaceName: initialWork
     router.push(`/dms/${dm.conversationId}`);
   }
 
+  /** Your own conversation (notes to yourself), created the first time it is opened. */
+  async function openSelfDm(query = '') {
+    const res = await apiFetch('/api/messaging/dms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participantIds: [] }),
+    });
+    if (!res.ok) return;
+    const convo = (await res.json()) as { id: string };
+    router.push(`/dms/${convo.id}${query}`);
+  }
+
   async function handleNewDm(userId: string) {
     const res = await apiFetch('/api/messaging/dms', {
       method: 'POST',
@@ -362,7 +374,7 @@ export function Sidebar({ channels, dms, currentUser, workspaceName: initialWork
                 <PresenceDotInline status="online" />
               </div>
             }
-            onClick={() => {}}
+            onClick={() => openSelfDm()}
           />
 
           {dms.map((dm) => {
@@ -409,7 +421,8 @@ export function Sidebar({ channels, dms, currentUser, workspaceName: initialWork
             label="Claude"
             active={false}
             icon={<Bot className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ai)' }} />}
-            onClick={() => {}}
+            // Ask Claude privately: your own conversation, with "@Claude " ready to type after.
+            onClick={() => openSelfDm('?ask=claude')}
           />
         </div>
 

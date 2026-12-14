@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { users } from '@/lib/db/schema/messaging';
 import { and, eq } from 'drizzle-orm';
+import { chatRoleFor } from '@/lib/auth/chat-role';
 import { verifyModuleToken, shellSignInUrl, type ShellIdentity } from '@/lib/auth/module-token';
 import { createSessionToken, sessionCookieOptions, COOKIE_NAME } from '@/lib/auth/session';
 import { ensureOrgChat } from '@/lib/org-provision';
@@ -68,9 +69,15 @@ async function mirrorPrincipal(identity: ShellIdentity) {
     .where(and(eq(users.email, identity.email), eq(users.orgId, orgId)))
     .limit(1);
 
+  const role = chatRoleFor(identity.shellRole, existing?.role);
+
   if (existing) {
-    if (identity.fullName && existing.name !== identity.fullName) {
-      await db.update(users).set({ name: identity.fullName }).where(eq(users.id, existing.id));
+    const patch: { name?: string; role?: string } = {};
+    if (identity.fullName && existing.name !== identity.fullName) patch.name = identity.fullName;
+    if (role !== existing.role) patch.role = role;
+    if (Object.keys(patch).length) {
+      const [updated] = await db.update(users).set(patch).where(eq(users.id, existing.id)).returning();
+      return updated ?? existing;
     }
     return existing;
   }
@@ -81,6 +88,7 @@ async function mirrorPrincipal(identity: ShellIdentity) {
       orgId,
       email: identity.email,
       name: identity.fullName || identity.email,
+      role,
       status: 'active',
     })
     .returning();

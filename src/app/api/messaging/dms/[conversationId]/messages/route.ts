@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { dmConversations, dmMessages, users } from '@/lib/db/schema/messaging';
+import { dmConversations, dmMessages, dmMessageReactions, users } from '@/lib/db/schema/messaging';
 import { requireUser } from '@/lib/auth/session';
 import { pusherServer } from '@/lib/pusher/server';
 import { parseMentions } from '@/lib/claude/mention-parser';
@@ -8,7 +8,7 @@ import { runClaudePipeline } from '@/lib/claude/pipeline';
 import { sendMentionEmail, sendDmEmail } from '@/lib/email/notifications';
 import { rateLimit } from '@/lib/rate-limit';
 import { validate, z } from '@/lib/validate';
-import { eq, and, isNull, asc, sql } from 'drizzle-orm';
+import { eq, and, isNull, asc, desc, sql, inArray } from 'drizzle-orm';
 import { dmChannel } from '@/lib/pusher/channels';
 
 const DmMessageSchema = z.object({
@@ -29,7 +29,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ con
     .where(and(eq(dmMessages.conversationId, conversationId), isNull(dmMessages.deletedAt)))
     .orderBy(asc(dmMessages.createdAt));
 
-  return NextResponse.json(msgs);
+  // Same shape as channel messages: reactions grouped by emoji, with who reacted.
+  const ids = msgs.map((m) => m.id);
+  const rx = ids.length
+    ? await db.select().from(dmMessageReactions).where(inArray(dmMessageReactions.messageId, ids))
+    : [];
+  const byMsg: Record<string, Record<string, string[]>> = {};
+  for (const r of rx) ((byMsg[r.messageId] ??= {})[r.emoji] ??= []).push(r.userId);
+
+  return NextResponse.json(msgs.map((m) => ({
+    ...m,
+    reactions: Object.entries(byMsg[m.id] ?? {}).map(([emoji, userIds]) => ({ emoji, count: userIds.length, userIds })),
+  })));
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ conversationId: string }> }) {
@@ -60,6 +71,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     orgId: user.orgId,
     userId: user.id,
     content: body.content,
+    parentMessageId: body.parentMessageId ?? null,
     hasClaudeMention: parsed.hasClaude,
   }).returning();
 
@@ -99,6 +111,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
   }
 
   if (parsed.hasClaude) {
+    // The conversation so far, so a follow-up question keeps its context.
+    const earlier = await db.select().from(dmMessages)
+      .where(and(eq(dmMessages.conversationId, conversationId), isNull(dmMessages.deletedAt)))
+      .orderBy(desc(dmMessages.createdAt))
+      .limit(13);
+    const names = Object.fromEntries(orgUsers.map((u) => [u.id, u.name]));
+    const recentMessages = earlier
+      .filter((m) => m.id !== message.id && m.content !== '...')
+      .reverse()
+      .map((m) => ({
+        role: (m.isAiResponse ? 'assistant' : 'user') as 'user' | 'assistant',
+        content: m.content,
+        userName: m.isAiResponse ? 'Claude' : (names[m.userId] ?? 'Someone'),
+      }));
+    // The conversation sent to Claude has to open with a person speaking.
+    while (recentMessages[0]?.role === 'assistant') recentMessages.shift();
     runClaudePipeline({
       orgId: user.orgId,
       userId: user.id,
@@ -106,8 +134,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
       userName: user.name,
       channelId: conversationId,
       channelName: 'direct message',
+      dmConversationId: conversationId,
+      parentMessageId: body.parentMessageId,
       triggeringMessage: body.content,
-      recentMessages: [],
+      recentMessages,
     }).catch((err) => console.error('Claude DM pipeline failed:', err));
   }
 

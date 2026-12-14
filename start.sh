@@ -34,6 +34,19 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS personal_email text;
 PERSONAL_EMAIL_SQL
 echo "[startup] personal_email column done."
 
+echo "[startup] DM reactions table if missing..."
+psql "$DATABASE_URL" <<'DM_REACTIONS'
+CREATE TABLE IF NOT EXISTS dm_message_reactions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  message_id uuid NOT NULL REFERENCES dm_messages(id) ON DELETE CASCADE,
+  org_id text NOT NULL,
+  user_id uuid NOT NULL,
+  emoji text NOT NULL,
+  created_at timestamptz DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS dm_reactions_unique_idx ON dm_message_reactions (message_id, user_id, emoji);
+DM_REACTIONS
+
 echo "[startup] Adding unique constraint on channels (org_id, name)..."
 psql "$DATABASE_URL" <<'UNIQ'
 CREATE UNIQUE INDEX IF NOT EXISTS channels_org_name_unique ON channels (org_id, name);
