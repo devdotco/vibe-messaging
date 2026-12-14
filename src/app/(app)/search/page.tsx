@@ -12,7 +12,19 @@ interface SearchResult {
   channel: Channel;
 }
 
-function highlight(text: string, q: string): React.ReactNode {
+/** A message as plain text for a result line: markdown marks, links and line breaks removed. */
+function plain(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|$|[.,!?])/g, '$1$2')
+    .replace(/^\s*[-*]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function highlight(raw: string, q: string): React.ReactNode {
+  const text = plain(raw);
   if (!q) return text;
   const idx = text.toLowerCase().indexOf(q.toLowerCase());
   if (idx < 0) return text;
