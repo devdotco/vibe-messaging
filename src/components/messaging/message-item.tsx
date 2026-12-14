@@ -21,10 +21,12 @@ interface Props {
   user?: User;
   currentUserId?: string;
   channelId?: string;
-  onReact: (messageId: string, emoji: string) => void;
+  /** Omitted where reactions do not apply (Brigham's private thread). */
+  onReact?: (messageId: string, emoji: string) => void;
   /** Removes your reaction. Defaults to the channel-message route; direct messages pass their own. */
   onUnreact?: (messageId: string, emoji: string) => void;
-  onReply: (message: MessageWithReactions) => void;
+  /** Omitted where threads do not apply. */
+  onReply?: (message: MessageWithReactions) => void;
   onEdit?: (message: MessageWithReactions) => void;
   onDelete?: (messageId: string) => void;
   onCreateTask?: (message: MessageWithReactions) => void;
@@ -276,7 +278,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
         {/* Thread replies — always visible when there are replies, or on hover */}
         {(message.threadReplyCount ?? 0) > 0 ? (
           <button
-            onClick={() => onReply(message)}
+            onClick={() => onReply?.(message)}
             className="mt-1.5 flex items-center gap-2 text-xs border border-[var(--border)] rounded-lg px-2.5 py-1 hover:bg-[var(--panel-hover)] hover:border-[var(--accent)] transition-colors group w-fit"
           >
             <span className="text-[var(--accent)] font-medium">
@@ -289,7 +291,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
             )}
             <span className="text-[var(--text-muted)] group-hover:text-[var(--accent)] font-medium hidden group-hover:inline">View thread →</span>
           </button>
-        ) : hovering ? (
+        ) : hovering && onReply ? (
           <button
             onClick={() => onReply(message)}
             className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors w-fit"
@@ -306,7 +308,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
               return (
                 <button
                   key={r.emoji}
-                  onClick={() => iMine ? handleRemoveReaction(r.emoji) : onReact(message.id, r.emoji)}
+                  onClick={() => iMine ? handleRemoveReaction(r.emoji) : onReact?.(message.id, r.emoji)}
                   className={cn(
                     'inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border transition-colors',
                     iMine
@@ -325,15 +327,15 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
       </div>
 
       {/* Hover actions */}
-      {hovering && !isEditing && (
+      {hovering && !isEditing && (onReact || onReply || onForward || onCreateTask || onEdit || onDelete || (channelId && !isAI)) && (
         <div className="absolute right-4 top-1 flex items-center gap-0.5 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-lg px-1 py-0.5 shadow-sm z-10">
-          {QUICK_REACTIONS.map((emoji) => (
+          {onReact && QUICK_REACTIONS.map((emoji) => (
             <button key={emoji} onClick={() => onReact(message.id, emoji)} className="text-base hover:scale-125 transition-transform px-0.5">
               {emoji}
             </button>
           ))}
           <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
-          <button onClick={() => onReply(message)} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1" title="Reply in thread">↩</button>
+          {onReply && <button onClick={() => onReply(message)} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1" title="Reply in thread">↩</button>}
           {channelId && !isAI && (
             <button
               onClick={handlePinToggle}

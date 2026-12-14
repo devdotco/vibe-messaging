@@ -99,7 +99,7 @@ export default function BrighamPage() {
           Ask Brigham anything you would ask at app.erp.io/brigham: your pipeline, your inbox, your calendar, estate health.
         </div>
       ) : (
-        <MessageList messages={rows.map(toMessage)} users={users} currentUserId={me?.id ?? ''} onReact={async () => {}} onReply={() => {}} />
+        <MessageList messages={rows.map(toMessage)} users={users} currentUserId={me?.id ?? ''} />
       )}
       {(thinking || error) && (
         <div className="px-5 py-1 text-xs" style={{ color: error ? 'var(--danger, #b91c1c)' : 'var(--text-muted)' }}>

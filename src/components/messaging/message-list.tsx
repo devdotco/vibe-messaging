@@ -11,9 +11,9 @@ interface Props {
   channelId?: string;
   streamingMessageId?: string;
   streamingContent?: string;
-  onReact: (messageId: string, emoji: string) => void;
+  onReact?: (messageId: string, emoji: string) => void;
   onUnreact?: (messageId: string, emoji: string) => void;
-  onReply: (message: MessageWithReactions) => void;
+  onReply?: (message: MessageWithReactions) => void;
   onEdit?: (message: MessageWithReactions) => void;
   onDelete?: (messageId: string) => void;
   onCreateTask?: (message: MessageWithReactions) => void;
