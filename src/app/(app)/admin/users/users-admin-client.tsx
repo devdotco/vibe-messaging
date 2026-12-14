@@ -2,20 +2,10 @@
 import React, { useState, useTransition } from 'react';
 import { apiFetch } from '@/lib/base-path';
 
-const ROLES = [
-  'PLATFORM_ADMIN',
-  'ENTITY_ADMIN',
-  'FINANCE',
-  'HR_ADMIN',
-  'PROJECT_MANAGER',
-  'SALES',
-  'ANALYST',
-  'TEAM_MEMBER',
-  'VIEWER',
-  'GUEST',
-] as const;
+import { ROLE_LABELS, type ChatRole } from '@/lib/auth/admin-roles';
 
-type Role = typeof ROLES[number];
+type Role = ChatRole;
+const label = (r: string) => ROLE_LABELS[r as Role] ?? r;
 
 interface AdminUser {
   id: string;
@@ -30,9 +20,11 @@ interface AdminUser {
 interface Props {
   initialUsers: AdminUser[];
   currentUserId: string;
+  /** Roles this admin may hand out (never platform admin, unless they are one). */
+  assignable: Role[];
 }
 
-export function UsersAdminClient({ initialUsers, currentUserId }: Props) {
+export function UsersAdminClient({ initialUsers, currentUserId, assignable }: Props) {
   const [users, setUsers] = useState<AdminUser[]>(initialUsers);
   const [showInvite, setShowInvite] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -110,15 +102,22 @@ export function UsersAdminClient({ initialUsers, currentUserId }: Props) {
                     <div className="text-xs text-[var(--text-muted)]">{u.email}</div>
                   </td>
                   <td className="px-4 py-3">
-                    <select
-                      value={u.role}
-                      onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                      className="text-xs rounded-md px-2 py-1 border border-[var(--border)] bg-[var(--bg)] text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
+                    {/* Only the roles this admin can give, so a select can never show (and
+                        save) a role the person does not hold. */}
+                    {(assignable as string[]).includes(u.role) && u.id !== currentUserId ? (
+                      <select
+                        aria-label={`Role for ${u.name}`}
+                        value={u.role}
+                        onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                        className="text-xs rounded-md px-2 py-1 border border-[var(--border)] bg-[var(--bg)] text-[var(--text-primary)] outline-none cursor-pointer"
+                      >
+                        {assignable.map((r) => (
+                          <option key={r} value={r}>{label(r)}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-xs text-[var(--text-secondary)]">{label(u.role)}{u.id === currentUserId ? ' (you)' : ''}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <button
@@ -160,7 +159,7 @@ export function UsersAdminClient({ initialUsers, currentUserId }: Props) {
       </div>
 
       {showInvite && (
-        <InviteModal onClose={() => setShowInvite(false)} onCreated={handleUserCreated} />
+        <InviteModal onClose={() => setShowInvite(false)} onCreated={handleUserCreated} assignable={assignable} />
       )}
 
       {confirmDeleteId && (() => {
@@ -204,9 +203,11 @@ export function UsersAdminClient({ initialUsers, currentUserId }: Props) {
 function InviteModal({
   onClose,
   onCreated,
+  assignable,
 }: {
   onClose: () => void;
   onCreated: (user: AdminUser) => void;
+  assignable: Role[];
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -224,7 +225,7 @@ function InviteModal({
     const res = await apiFetch('/api/messaging/admin/users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, role, orgId: 'platform_default' }),
+      body: JSON.stringify({ name, email, role }),
     });
 
     setLoading(false);
@@ -284,8 +285,8 @@ function InviteModal({
                 onChange={(e) => setRole(e.target.value as Role)}
                 className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-primary)] text-sm outline-none focus:border-[var(--accent)] cursor-pointer"
               >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                {assignable.map((r) => (
+                  <option key={r} value={r}>{label(r)}</option>
                 ))}
               </select>
             </div>

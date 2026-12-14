@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { channels } from '@/lib/db/schema/messaging';
-import { desc, sql } from 'drizzle-orm';
+import { desc, sql, eq } from 'drizzle-orm';
 import { ChannelsAdminClient } from './channels-admin-client';
 
 export default async function AdminChannelsPage() {
@@ -23,10 +23,12 @@ export default async function AdminChannelsPage() {
       createdAt: channels.createdAt,
       memberCount: sql<number>`(
         SELECT COUNT(*) FROM channel_members
-        WHERE channel_members.channel_id = ${channels.id}
+        WHERE channel_members.channel_id = "channels"."id"
       )`.mapWith(Number),
     })
     .from(channels)
+    // Your own organization only. This listed every organization's channels.
+    .where(eq(channels.orgId, user.orgId))
     .orderBy(desc(channels.createdAt));
 
   return <ChannelsAdminClient initialChannels={allChannels} />;

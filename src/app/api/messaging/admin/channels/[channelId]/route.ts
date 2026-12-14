@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { channels } from '@/lib/db/schema/messaging';
 import { getCurrentUser } from '@/lib/auth/session';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 export async function PATCH(
   req: NextRequest,
@@ -36,7 +36,7 @@ export async function PATCH(
   const [updated] = await db
     .update(channels)
     .set(updates)
-    .where(eq(channels.id, channelId))
+    .where(and(eq(channels.id, channelId), eq(channels.orgId, user.orgId)))
     .returning();
 
   if (!updated) return NextResponse.json({ error: 'Channel not found' }, { status: 404 });
@@ -58,7 +58,7 @@ export async function DELETE(
   const [updated] = await db
     .update(channels)
     .set({ isArchived: true })
-    .where(eq(channels.id, channelId))
+    .where(and(eq(channels.id, channelId), eq(channels.orgId, user.orgId)))
     .returning();
 
   if (!updated) return NextResponse.json({ error: 'Channel not found' }, { status: 404 });

@@ -24,10 +24,12 @@ export async function GET() {
       createdAt: channels.createdAt,
       memberCount: sql<number>`(
         SELECT COUNT(*) FROM channel_members
-        WHERE channel_members.channel_id = ${channels.id}
+        WHERE channel_members.channel_id = "channels"."id"
       )`.mapWith(Number),
     })
     .from(channels)
+    // Your own organization only. This listed every organization's channels.
+    .where(eq(channels.orgId, user.orgId))
     .orderBy(desc(channels.createdAt));
 
   return NextResponse.json(allChannels);
