@@ -16,7 +16,9 @@ export async function GET(req: NextRequest) {
     .from(channelMembers)
     .where(and(eq(channelMembers.userId, user.id), eq(channelMembers.orgId, user.orgId)));
 
-  const channelIds = memberships.map((m) => m.channelId);
+  // ?channel=<id> narrows to one channel (the search button in a channel header).
+  const only = searchParams.get('channel');
+  const channelIds = memberships.map((m) => m.channelId).filter((id) => !only || id === only);
   if (channelIds.length === 0) return NextResponse.json([]);
 
   const results = await db

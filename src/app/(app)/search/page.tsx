@@ -29,6 +29,10 @@ export default function SearchPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [q, setQ] = useState(searchParams.get('q') ?? '');
+  // Set when opened from a channel's search button: results from that channel only.
+  const [scope, setScope] = useState<{ id: string; name: string } | null>(
+    searchParams.get('channel') ? { id: searchParams.get('channel')!, name: searchParams.get('name') ?? 'this channel' } : null,
+  );
   const [tab, setTab] = useState<Tab>('messages');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -42,12 +46,12 @@ export default function SearchPage() {
     if (q.length < 2) { setResults([]); return; }
     debounceRef.current = setTimeout(() => {
       setLoading(true);
-      apiFetch(`/api/messaging/search?q=${encodeURIComponent(q)}&type=${tab}`)
+      apiFetch(`/api/messaging/search?q=${encodeURIComponent(q)}&type=${tab}${scope ? `&channel=${scope.id}` : ''}`)
         .then((r) => r.json())
         .then((data) => { setResults(Array.isArray(data) ? data : []); setLoading(false); });
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, tab]);
+  }, [q, tab, scope]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -67,6 +71,16 @@ export default function SearchPage() {
         <form onSubmit={handleSubmit}>
           <div className="flex items-center gap-3 max-w-2xl mx-auto bg-[var(--bg)] border border-[var(--border)] rounded-xl px-4 py-2.5 focus-within:border-[var(--accent)] transition-colors">
             <Search className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+            {scope && (
+              <button
+                type="button"
+                onClick={() => setScope(null)}
+                title="Search everywhere"
+                className="shrink-0 rounded-md bg-[var(--accent-subtle)] px-2 py-0.5 text-xs text-[var(--accent)]"
+              >
+                in #{scope.name} ×
+              </button>
+            )}
             <input
               ref={inputRef}
               type="text"

@@ -9,12 +9,13 @@ interface Props {
   currentUser: User;
   onClose: () => void;
   onUpdated?: (updated: Channel) => void;
+  initialTab?: 'general' | 'members' | 'projects';
 }
 
 type Tab = 'general' | 'members' | 'projects';
 
-export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated }: Props) {
-  const [tab, setTab] = useState<Tab>('general');
+export function ChannelSettingsPanel({ channel, currentUser, onClose, onUpdated, initialTab = 'general' }: Props) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [name, setName] = useState(channel.name);
   const [description, setDescription] = useState(channel.description ?? '');
   const [claudeEnabled, setClaudeEnabled] = useState(channel.claudeEnabled ?? true);

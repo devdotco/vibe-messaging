@@ -1,4 +1,5 @@
 'use client';
+import { useRouter } from 'next/navigation';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { ChannelHeader } from '@/components/messaging/channel-header';
 import { MessageList } from '@/components/messaging/message-list';
@@ -39,6 +40,8 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
   const [threadMessage, setThreadMessage] = useState<MessageWithReactions | null>(null);
   const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'general' | 'members' | 'projects'>('general');
+  const router = useRouter();
   const [hasMore, setHasMore] = useState(initialMessages.length >= 50);
   const [loadingMore, setLoadingMore] = useState(false);
   const [showCreateTask, setShowCreateTask] = useState(false);
@@ -206,7 +209,9 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
       <ChannelHeader
         channel={channel}
         memberCount={memberCount}
-        onSettings={() => setShowSettings(true)}
+        onSettings={() => { setSettingsTab('general'); setShowSettings(true); }}
+        onMembers={() => { setSettingsTab('members'); setShowSettings(true); }}
+        onSearch={() => router.push(`/search?channel=${channel.id}&name=${encodeURIComponent(channel.name)}`)}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         extraActions={
@@ -274,6 +279,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
       {/* Channel settings panel */}
       {showSettings && (
         <ChannelSettingsPanel
+          initialTab={settingsTab}
           channel={channel}
           currentUser={currentUser}
           onClose={() => setShowSettings(false)}

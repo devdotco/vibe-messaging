@@ -20,12 +20,16 @@ interface Props {
   channel: Channel;
   memberCount?: number;
   onSettings?: () => void;
+  /** Opens the member list (channel settings, Members tab). */
+  onMembers?: () => void;
+  /** Search this channel's messages. */
+  onSearch?: () => void;
   activeTab?: Tab;
   onTabChange?: (tab: Tab) => void;
   extraActions?: ReactNode;
 }
 
-export function ChannelHeader({ channel, memberCount, onSettings, activeTab = 'messages', onTabChange, extraActions }: Props) {
+export function ChannelHeader({ channel, memberCount, onSettings, onMembers, onSearch, activeTab = 'messages', onTabChange, extraActions }: Props) {
   const Icon = TYPE_ICONS[channel.type as keyof typeof TYPE_ICONS] ?? Hash;
 
   return (
@@ -45,7 +49,7 @@ export function ChannelHeader({ channel, memberCount, onSettings, activeTab = 'm
 
         <div className="flex items-center gap-2 shrink-0">
           {memberCount !== undefined && (
-            <button className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors px-2 py-1 rounded-lg hover:bg-[var(--panel-hover)]">
+            <button onClick={onMembers} title="Members" className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors px-2 py-1 rounded-lg hover:bg-[var(--panel-hover)]">
               <Users className="h-3.5 w-3.5" />
               <span>{memberCount}</span>
             </button>
@@ -61,6 +65,7 @@ export function ChannelHeader({ channel, memberCount, onSettings, activeTab = 'm
             {channel.claudeEnabled ? 'Claude on' : 'Claude off'}
           </div>
           <button
+            onClick={onSearch}
             className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--panel-hover)] transition-colors"
             title="Search in channel"
           >

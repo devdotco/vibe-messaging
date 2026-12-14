@@ -65,6 +65,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
   const [pinning, setPinning] = useState(false);
 
   const isAI = message.isAiResponse;
+  const isMine = !!currentUserId && message.userId === currentUserId;
   // AI messages are Claude's (the @claude bot) unless they are Brigham's thread.
   const isBrigham = isAI && message.userId === BRIGHAM_USER_ID;
   const meta = message.metadata as Record<string, unknown> | null;
@@ -357,10 +358,11 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
           {onCreateTask && (
             <button onClick={() => onCreateTask(message)} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1">Task</button>
           )}
-          {onEdit && !isAI && (
+          {/* Only your own messages: the server refuses anyone else's, so these did nothing. */}
+          {onEdit && !isAI && isMine && (
             <button onClick={handleEditClick} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1">Edit</button>
           )}
-          {onDelete && !isAI && (
+          {onDelete && !isAI && isMine && (
             <button onClick={() => onDelete(message.id)} className="text-xs text-[var(--negative)] hover:opacity-80 px-1">Delete</button>
           )}
         </div>
