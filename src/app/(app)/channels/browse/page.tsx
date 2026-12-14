@@ -34,7 +34,7 @@ export default async function BrowseChannelsPage() {
             createdAt: channels.createdAt,
             memberCount: sql<number>`(
               SELECT COUNT(*) FROM channel_members
-              WHERE channel_members.channel_id = ${channels.id}
+              WHERE channel_members.channel_id = "channels"."id"
             )`.mapWith(Number),
           })
           .from(channels)
@@ -49,7 +49,7 @@ export default async function BrowseChannelsPage() {
             createdAt: channels.createdAt,
             memberCount: sql<number>`(
               SELECT COUNT(*) FROM channel_members
-              WHERE channel_members.channel_id = ${channels.id}
+              WHERE channel_members.channel_id = "channels"."id"
             )`.mapWith(Number),
           })
           .from(channels)
