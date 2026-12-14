@@ -65,7 +65,9 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
   const isAI = message.isAiResponse;
   // AI messages are Claude's (the @claude bot) unless they are Brigham's thread.
   const isBrigham = isAI && message.userId === BRIGHAM_USER_ID;
-  const isSystem = (message.metadata as Record<string, unknown> | null)?.type === 'system';
+  const meta = message.metadata as Record<string, unknown> | null;
+  // Notes Chat writes itself (e.g. "Task created"); the tasks route marks them `system: true`.
+  const isSystem = meta?.type === 'system' || meta?.system === true;
   const content = isStreaming ? (streamContent ?? '...') : message.content;
   const isPinned = message.isPinned ?? false;
 
