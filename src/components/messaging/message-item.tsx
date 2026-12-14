@@ -8,7 +8,7 @@ import { formatTime, formatCost, cn } from '@/lib/utils';
 import { linkifyHtml } from '@/lib/linkify';
 import type { Message, User } from '@/lib/db/schema/messaging';
 import type { ReactionGroup, AttachmentRow } from '@/app/api/messaging/channels/[channelId]/messages/route';
-import { apiFetch } from '@/lib/base-path';
+import { apiFetch, fileUrl } from '@/lib/base-path';
 import { BRIGHAM_USER_ID } from '@/lib/brigham/thread';
 
 export interface MessageWithReactions extends Message {
@@ -240,9 +240,9 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
               const isImage = att.fileType.startsWith('image/');
               if (isImage) {
                 return (
-                  <a key={att.id} href={att.url} target="_blank" rel="noopener noreferrer">
+                  <a key={att.id} href={fileUrl(att.url)} target="_blank" rel="noopener noreferrer">
                     <img
-                      src={att.url}
+                      src={fileUrl(att.url)}
                       alt={att.filename}
                       className="max-w-xs max-h-64 rounded-lg border border-[var(--border)] object-cover cursor-pointer hover:opacity-90 transition-opacity"
                     />
@@ -252,7 +252,7 @@ export function MessageItem({ message, user, currentUserId, channelId, onReact, 
               return (
                 <a
                   key={att.id}
-                  href={att.url}
+                  href={fileUrl(att.url)}
                   download={att.filename}
                   className="flex items-center gap-2 text-xs bg-[var(--panel-hover)] border border-[var(--border)] rounded-lg px-3 py-2 hover:border-[var(--accent)] transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >

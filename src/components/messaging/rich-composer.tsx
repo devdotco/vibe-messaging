@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/db/schema/messaging';
-import { apiFetch } from '@/lib/base-path';
+import { apiFetch, fileUrl } from '@/lib/base-path';
 
 interface AttachmentPreview { name: string; size: number; url: string; fileType: string; }
 
@@ -270,7 +270,7 @@ export function RichComposer({
               return (
                 <span key={i} className="relative flex items-center gap-1 text-xs bg-[var(--panel-hover)] border border-[var(--border)] rounded-lg overflow-hidden">
                   {isImage ? (
-                    <img src={a.url} alt={a.name} className="h-14 w-14 object-cover" />
+                    <img src={fileUrl(a.url)} alt={a.name} className="h-14 w-14 object-cover" />
                   ) : (
                     <span className="flex items-center gap-1 px-2 py-1">
                       <Paperclip className="h-3 w-3 text-[var(--text-muted)] shrink-0" />

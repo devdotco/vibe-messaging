@@ -30,3 +30,8 @@ export function stripBase(path: string): string {
 export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return fetch(withBase(path), init);
 }
+
+/** A stored attachment URL ("/api/files/…", saved without the mount) as the browser must load it. Leaves full URLs alone. */
+export function fileUrl(url: string): string {
+  return url.startsWith('/') ? withBase(url) : url;
+}

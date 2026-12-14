@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { formatTime } from '@/lib/utils';
 import type { FileEntry } from '@/app/api/messaging/channels/[channelId]/files/route';
-import { apiFetch } from '@/lib/base-path';
+import { apiFetch, fileUrl } from '@/lib/base-path';
 
 interface Props {
   channelId: string;
@@ -66,7 +66,7 @@ export function FilesTab({ channelId }: Props) {
             return (
               <a
                 key={att.id}
-                href={att.url}
+                href={fileUrl(att.url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 download={att.filename}
@@ -79,7 +79,7 @@ export function FilesTab({ channelId }: Props) {
                 >
                   {isImage ? (
                     <img
-                      src={att.url}
+                      src={fileUrl(att.url)}
                       alt={att.filename}
                       className="h-full w-full object-cover"
                     />

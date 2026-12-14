@@ -20,11 +20,13 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  await requireUser();
+  const user = await requireUser();
   const { path } = await params;
 
   const safe = path.map((p) => p.replace(/\.\./g, '')).filter(Boolean);
   if (safe.length === 0) return new Response('Not found', { status: 404 });
+  // Files are stored under <orgId>/<channelId>/…: only your own organization's files.
+  if (safe[0] !== user.orgId) return new Response('Not found', { status: 404 });
 
   const filePath = join(UPLOAD_BASE, ...safe);
   if (!filePath.startsWith(UPLOAD_BASE)) return new Response('Forbidden', { status: 403 });
@@ -36,7 +38,10 @@ export async function GET(
     return new Response(bytes, {
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'private, max-age=31536000, immutable',
+        // Uploaded content is never run as part of the app (an SVG or HTML file could carry script).
+        'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch {
