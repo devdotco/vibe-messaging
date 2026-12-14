@@ -93,7 +93,7 @@ export function ChannelView({ channel: initialChannel, initialMessages, usersMap
         return [...prev, {
           id: messageId, channelId: channel.id, orgId: currentUser.orgId,
           userId: process.env.NEXT_PUBLIC_CLAUDE_BOT_USER_ID ?? 'claude',
-          content: '...', isAiResponse: true, aiModel: 'claude-sonnet-4-5',
+          content: '...', isAiResponse: true, aiModel: 'claude-sonnet-5-5',
           createdAt: new Date(), reactions: [],
           contentHtml: null, aiTokensUsed: null, aiCostUsd: null,
           parentMessageId: null, threadReplyCount: 0, threadLastReplyAt: null,

@@ -9,7 +9,10 @@ import { channelChannel, dmChannel } from '@/lib/pusher/channels';
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
 const CLAUDE_BOT_USER_ID = process.env.CLAUDE_BOT_USER_ID!;
-const MODEL = 'claude-sonnet-4-5';
+// claude-sonnet-4-5 was retired on 2026-11-30 (every @Claude answer became an error).
+const MODEL = 'claude-sonnet-5-5';
+// Chat answers: quick replies matter more than deep reasoning.
+const EFFORT = 'low' as const;
 const PM_MODULE_URL = process.env.PM_MODULE_URL ?? 'https://app.erp.io/pm';
 const INTER_SERVICE_SECRET = process.env.INTER_SERVICE_SECRET!;
 
@@ -243,6 +246,7 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
       model: MODEL,
       max_tokens: 4096,
       system: systemPrompt,
+      output_config: { effort: EFFORT },
       tools: tools.length > 0 ? tools : undefined,
       messages: claudeMessages,
     });
@@ -293,6 +297,7 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
         model: MODEL,
         max_tokens: 2048,
         system: systemPrompt,
+      output_config: { effort: EFFORT },
         tools,
         messages: [
           ...claudeMessages,
@@ -328,8 +333,8 @@ export async function runClaudePipeline(ctx: ClaudeContext): Promise<void> {
     console.error('Claude pipeline error:', err);
   }
 
-  // claude-sonnet-4-5: $3/M input, $15/M output
-  const costUsd = (inputTokens * 3 + outputTokens * 15) / 1_000_000;
+  // claude-sonnet-5-5: $2/M input, $10/M output
+  const costUsd = (inputTokens * 2 + outputTokens * 10) / 1_000_000;
 
   if (isDm) {
     await db

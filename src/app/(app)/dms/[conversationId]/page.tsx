@@ -181,7 +181,7 @@ function DmConversation() {
           onSend={(content) => send(content)}
           placeholder={isSelf ? 'Jot something down, or ask @Claude…' : `Message ${otherUser?.name ?? '…'}`}
           orgUsers={Object.values(users)}
-          initialText={askClaude ? '@Claude ' : undefined}
+          initialText={askClaude ? '@Claude\u00A0' : undefined}
         />
       </div>
 
