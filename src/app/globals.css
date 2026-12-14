@@ -71,4 +71,4 @@ html, body { height: 100%; }
 /* The shared assistant dock button sits bottom-right of every module; in Chat
    that is exactly where the composer's Send button is, which it covered.
    Lift it above the composer here only. */
-.erp-dock-fab { bottom: 128px; }
+button.erp-dock-fab { bottom: 128px; } /* erp-ui.css loads later; the extra specificity wins */

@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Bell, CheckCheck, MessageSquare, AtSign } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { Notification } from '@/lib/db/schema/messaging';
+import { NotificationText, timeAgo, type NotificationRow as Notification } from '@/components/messaging/notification-text';
 import { apiFetch } from '@/lib/base-path';
 
 interface Props {
@@ -15,16 +15,6 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   channel_invite: Bell,
 };
 
-function timeAgo(date: Date | null): string {
-  if (!date) return '';
-  const diff = Date.now() - new Date(date).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
-}
 
 export function NotificationsDrawer({ onClose }: Props) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -44,7 +34,7 @@ export function NotificationsDrawer({ onClose }: Props) {
 
   async function markOneRead(id: string) {
     setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
-    await apiFetch(`/api/messaging/notifications`, { method: 'PATCH' });
+    await apiFetch('/api/messaging/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
   }
 
   function handleNavigate(n: Notification) {
@@ -120,7 +110,7 @@ export function NotificationsDrawer({ onClose }: Props) {
                     <Icon className="h-3.5 w-3.5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm text-[var(--text-primary)] font-medium capitalize">{n.type.replace(/_/g, ' ')}</div>
+                    <NotificationText n={n} />
                     <div className="text-xs text-[var(--text-muted)] mt-0.5">{timeAgo(n.createdAt)}</div>
                   </div>
                   {!n.isRead && (
